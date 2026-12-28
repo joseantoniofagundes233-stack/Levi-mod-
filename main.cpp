@@ -2,9 +2,12 @@
 #include <pl/memory/Hook.hpp>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#include <dlfcn.h>
+#include <cstdlib>
 
-// false = imagem inteira (barras pretas em cima/embaixo)
-// true  = preenche a tela (corta as laterais)
+// true = o jogo fecha se o Levi carregar o mod (só para testar)
+constexpr bool kTesteFechar = true;
+// false = imagem inteira / true = preenche cortando as laterais
 constexpr bool kCrop = false;
 
 using SwapFn = EGLBoolean (*)(EGLDisplay, EGLSurface);
@@ -12,10 +15,18 @@ using SwapFn = EGLBoolean (*)(EGLDisplay, EGLSurface);
 class VrSbs {
 public:
     static VrSbs &instance() { static VrSbs m; return m; }
-    bool load() { return true; }
+
+    bool load() {
+        if (kTesteFechar) std::abort();
+        return enable();
+    }
     bool enable() {
+        if (mHook.installed()) return true;
+        void *egl = dlopen("libEGL.so", RTLD_NOW);
+        void *target = egl ? dlsym(egl, "eglSwapBuffers") : nullptr;
+        if (!target) return false;
         mHook = pl::memory::HookHandle(
-            reinterpret_cast<void *>(&eglSwapBuffers),
+            target,
             reinterpret_cast<void *>(&detour),
             reinterpret_cast<void **>(&sOriginal));
         return mHook.installed();
@@ -40,13 +51,12 @@ private:
         static GLuint fbo = 0, tex = 0;
         static int tw = 0, th = 0;
 
-        if (ctx != eglGetCurrentContext()) {   // contexto recriado
+        if (ctx != eglGetCurrentContext()) {
             ctx = eglGetCurrentContext();
             fbo = tex = 0;
             tw = th = 0;
         }
 
-        // salva o estado do jogo
         GLint readFb, drawFb, oldTex;
         GLfloat clear[4];
         GLboolean mask[4];
@@ -73,15 +83,13 @@ private:
         glDisable(GL_SCISSOR_TEST);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
-        // 1) copia a tela do jogo
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
         glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
-        // 2) limpa e desenha duas vezes
         glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glClearColor(0, 0, 0, 1);
+        glClearColor(1, 0, 0, 1);   // barras vermelhas = teste
         glClear(GL_COLOR_BUFFER_BIT);
 
         const int half = w / 2;
@@ -95,7 +103,6 @@ private:
                               GL_COLOR_BUFFER_BIT, GL_LINEAR);
         }
 
-        // restaura
         glBindFramebuffer(GL_READ_FRAMEBUFFER, readFb);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFb);
         glBindTexture(GL_TEXTURE_2D, oldTex);
