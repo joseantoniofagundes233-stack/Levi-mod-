@@ -13,4 +13,4 @@ FetchContent_Declare(preloader
 FetchContent_MakeAvailable(preloader)
 
 add_library(vr_sbs SHARED main.cpp)
-target_link_libraries(vr_sbs PRIVATE preloader EGL GLESv3)
+target_link_libraries(vr_sbs PRIVATE preloader EGL GLESv3 dl)
