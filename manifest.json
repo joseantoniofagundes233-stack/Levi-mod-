@@ -1,0 +1,7 @@
+{
+  "type": "preload-native",
+  "name": "VR Tela Dividida",
+  "entry": "libvr_sbs.so",
+  "author": "eu",
+  "version": "0.1.0"
+}
